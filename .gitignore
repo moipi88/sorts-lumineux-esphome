@@ -1,0 +1,10 @@
+# Enregistrements personnels : ne jamais publier
+*.wav
+*.m4a
+*.mp3
+*.zip
+clips/
+wav/
+# Secrets ESPHome
+secrets.yaml
+.esphome/
