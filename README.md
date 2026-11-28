@@ -27,10 +27,22 @@ Les modèles sont entraînés en **français**, avec ta propre voix et les bruit
 | WS | GPIO5 |
 | SD | GPIO6 |
 
+## Modèles fournis
+
+Le dossier `esphome/models/` contient des modèles **prêts à l'emploi** pour tester tout de suite.
+
+⚠️ Ils ont été entraînés surtout sur **une seule voix d'homme** et sur les bruits d'**une seule maison** (complétés par des voix de synthèse). Chez toi, ils marcheront, mais sans doute moins bien : plus d'oublis ou de déclenchements fantômes. Pour un résultat vraiment fiable, réentraîne-les avec ta voix (voir plus bas).
+
+| Modèle | Seuil réglé |
+|---|---|
+| lumos | 0,76 |
+| maxima | 0,70 |
+| nox | 0,75 |
+
 ## Installation
 
-1. **Entraîne les modèles** (voir plus bas) ou récupère des modèles déjà entraînés.
-2. Copie `lumos.tflite`, `lumos.json`, `maxima.tflite`, `maxima.json`, `nox.tflite`, `nox.json` dans `esphome/models/`.
+1. Garde les modèles fournis dans `esphome/models/`, ou remplace-les par les tiens (voir « Entraîner les modèles avec ta voix »).
+2. Copie tout le dossier `esphome/` dans le dossier de configuration de ton ESPHome.
 3. Copie `esphome/secrets.example.yaml` en `secrets.yaml` et mets-y ton Wi-Fi.
 4. Dans `esphome/sorts.yaml`, adapte les `substitutions` (entité de ta lumière, luminosités).
 5. Installe avec ESPHome, puis ajoute l'appareil dans Home Assistant.
