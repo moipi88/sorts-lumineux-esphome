@@ -1,0 +1,128 @@
+# Sorts lumineux : « lumos », « lumos maxima » et « nox » pour piloter une lumière
+# Home Assistant avec un ESP32-S3 et un micro INMP441, sans mot d'éveil type « Ok Google ».
+# Les modèles (.tflite + .json) vont dans le dossier models/ à côté de ce fichier.
+
+substitutions:
+  nom_appareil: sorts-lumineux
+  lumiere: light.salon        # l'entité de ta lumière dans Home Assistant
+  luminosite_lumos: "16"      # % pour « lumos »
+  luminosite_maxima: "100"    # % pour « lumos maxima »
+
+esphome:
+  name: ${nom_appareil}
+  friendly_name: Sorts lumineux
+  min_version: 2026.4.0
+  on_boot:
+    priority: -100
+    then:
+      # Contournement d'un bug ESPHome (#17538) : avec plusieurs modèles,
+      # il faut les activer explicitement au démarrage.
+      - delay: 5s
+      - micro_wake_word.enable_model: lumos
+      - micro_wake_word.enable_model: maxima
+      - micro_wake_word.enable_model: nox
+      - micro_wake_word.start:
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+api:
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+globals:
+  - id: dernier_nox
+    type: uint32_t
+    initial_value: '0'
+
+# Micro INMP441 : SCK → GPIO4, WS → GPIO5, SD → GPIO6, L/R → GND, VDD → 3V3
+i2s_audio:
+  - id: bus_micro
+    i2s_lrclk_pin: GPIO5
+    i2s_bclk_pin: GPIO4
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: bus_micro
+    adc_type: external
+    i2s_din_pin: GPIO6
+    channel: left
+    bits_per_sample: 32bit
+    sample_rate: 16000
+
+script:
+  # « lumos » attend 1,5 s : si « maxima » suit, c'est « lumos maxima ».
+  - id: lumos_normal
+    mode: restart
+    then:
+      - delay: 1500ms
+      - homeassistant.action:
+          action: light.turn_on
+          data:
+            entity_id: ${lumiere}
+            brightness_pct: ${luminosite_lumos}
+
+micro_wake_word:
+  id: mww
+  stop_after_detection: false
+  vad:   # filtre « est-ce une voix humaine ? » : bloque chaises, papiers, etc.
+  microphone:
+    microphone: mic
+    channels: 0
+    gain_factor: 4
+  models:
+    - model: models/lumos.json
+      id: lumos
+    - model: models/maxima.json
+      id: maxima
+    - model: models/nox.json
+      id: nox
+  on_wake_word_detected:
+    - logger.log:
+        format: "SORT DETECTE : %s"
+        args: ['wake_word.c_str()']
+    # Lumos (ignoré pendant 3 s après un nox, pour éviter les confusions)
+    - if:
+        condition:
+          and:
+            - lambda: 'return wake_word == "Lumos";'
+            - lambda: 'return millis() - id(dernier_nox) > 3000;'
+        then:
+          - script.execute: lumos_normal
+    # Lumos maxima
+    - if:
+        condition:
+          and:
+            - lambda: 'return wake_word == "Maxima";'
+            - script.is_running: lumos_normal
+        then:
+          - script.stop: lumos_normal
+          - homeassistant.action:
+              action: light.turn_on
+              data:
+                entity_id: ${lumiere}
+                brightness_pct: ${luminosite_maxima}
+    # Nox
+    - if:
+        condition:
+          lambda: 'return wake_word == "Nox";'
+        then:
+          - lambda: 'id(dernier_nox) = millis();'
+          - script.stop: lumos_normal
+          - homeassistant.action:
+              action: light.turn_off
+              data:
+                entity_id: ${lumiere}
